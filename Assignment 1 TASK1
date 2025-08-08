@@ -1,0 +1,175 @@
+from OpenGL.GL import *
+from OpenGL.GLUT import *
+from OpenGL.GLU import *
+import random
+
+W_Width, W_Height = 500, 500
+rain_blue = []
+rain_white = []
+raincount = 700
+speed = 3
+raindx = 0
+day = [1.0, 1.0, 1.0]
+
+def init_rain():
+    global rain_blue, rain_white
+    rain_blue = []
+    rain_white = []
+    for _ in range(raincount // 2):
+        x = random.randint(-1000, 1000)
+        y = random.randint(-1000, 1000)
+        rain_blue.append([x, y])
+    for _ in range(raincount // 2):
+        x = random.randint(-1000, 1000)
+        y = random.randint(-1000, 1000)
+        rain_white.append([x, y])
+
+def iterate():
+    glViewport(0, 0, W_Width, W_Height)
+    glMatrixMode(GL_PROJECTION)
+    glLoadIdentity()
+    glOrtho(0.0, 500, 0.0, 500, 0.0, 1.0)
+    glMatrixMode(GL_MODELVIEW)
+    glLoadIdentity()
+
+def showScreen():
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+    glLoadIdentity()
+    iterate()
+    glClearColor(day[0], day[1], day[2], 1.0)
+    drawShapes()
+    glutSwapBuffers()
+    update_rain_positions()
+    glutPostRedisplay()
+
+def drawShapes():
+    glBegin(GL_TRIANGLES)
+    glColor3f(0.56, 0.44, 0.20)
+    glVertex2d(500, 300)
+    glVertex2d(0, 0)
+    glVertex2d(0, 300)
+    glVertex2d(500, 300)
+    glVertex2d(500, 0)
+    glVertex2d(0, 0)
+    glEnd()
+
+    for i in range(0, 1000, 40):
+        glBegin(GL_TRIANGLES)
+        glColor3f(0.0, 0.4, 0.0)
+        glVertex2d(i, 240)
+        glColor3f(0.0, 0.9, 0.0)
+        glVertex2d(i + 20, 300)
+        glColor3f(0.0, 0.4, 0.0)
+        glVertex2d(i + 40, 240)
+        glEnd()
+
+    glBegin(GL_TRIANGLES)
+    glColor3f(0.35, 0.20, 0.70)
+    glVertex2d(250, 325)
+    glVertex2d(125, 250)
+    glVertex2d(375, 250)
+    glColor3f(1.0,0.85098 ,0.89804)
+    glVertex2d(365, 250)
+    glVertex2d(135, 150)
+    glVertex2d(135, 250)
+    glVertex2d(365, 250)
+    glVertex2d(135, 150)
+    glVertex2d(365, 150)
+    glColor3f(0.10, 0.60, 1.0)
+    glVertex2d(275, 220)
+    glVertex2d(225, 220)
+    glVertex2d(225, 150)
+    glVertex2d(275, 220)
+    glVertex2d(225, 150)
+    glVertex2d(275, 150)
+    glVertex2d(200, 220)
+    glVertex2d(170, 220)
+    glVertex2d(170, 190)
+    glVertex2d(200, 220)
+    glVertex2d(170, 190)
+    glVertex2d(200, 190)
+    glVertex2d(330, 220)
+    glVertex2d(300, 220)
+    glVertex2d(300, 190)
+    glVertex2d(330, 220)
+    glVertex2d(330, 190)
+    glVertex2d(300, 190)
+    glEnd()
+
+    glLineWidth(2)
+    glBegin(GL_LINES)
+    glColor3f(0.0, 0.0, 0.0)
+    glVertex2f(185, 220)
+    glVertex2f(185, 190)
+    glVertex2f(170, 205)
+    glVertex2f(200, 205)
+    glVertex2f(315, 220)
+    glVertex2f(315, 190)
+    glVertex2f(300, 205)
+    glVertex2f(330, 205)
+    glEnd()
+
+    glPointSize(7)
+    glBegin(GL_POINTS)
+    glVertex2f(267, 185)
+    glEnd()
+
+    glColor3f(0.2, 0.4, 1.0)
+    glBegin(GL_LINES)
+    for drop in rain_blue:
+        glVertex2f(drop[0], drop[1])
+        glVertex2f(drop[0] + raindx * 2, drop[1] - 10)
+    glEnd()
+
+    glColor3f(1.0, 1.0, 1.0)
+    glBegin(GL_LINES)
+    for drop in rain_white:
+        glVertex2f(drop[0], drop[1])
+        glVertex2f(drop[0] + raindx * 2, drop[1] - 10)
+    glEnd()
+
+def update_rain_positions():
+    for drop in rain_blue:
+        drop[0] += raindx
+        drop[1] -= speed
+        if drop[1] < 0 or drop[0] < -500 or drop[0] > 1500:
+            drop[0] = random.randint(-400, 1400)
+            drop[1] = random.randint(500, 1400)
+    for drop in rain_white:
+        drop[0] += raindx
+        drop[1] -= speed
+        if drop[1] < 0 or drop[0] < -500 or drop[0] > 1500:
+            drop[0] = random.randint(-400, 1400)
+            drop[1] = random.randint(500, 1400)
+
+def keyboardListener(key, x, y):
+    global day
+    if key == b"n":
+        day = [max(0.0, day[0] - 0.2), max(0.0, day[1] - 0.2), max(0.0, day[2] - 0.2)]
+    elif key == b"d":
+        day = [min(1.0, day[0] + 0.2), min(1.0, day[1] + 0.2), min(1.0, day[2] + 0.2)]
+    glutPostRedisplay()
+
+def specialKeyListener(key, x, y):
+    global raindx, speed
+    if key == GLUT_KEY_LEFT:
+        raindx = max(-1, raindx - 0.5)
+    elif key == GLUT_KEY_RIGHT:
+        raindx = min(1, raindx + 0.5)
+    elif key == GLUT_KEY_UP:
+        speed += 1
+    elif key == GLUT_KEY_DOWN:
+        speed = max(1, speed - 1)
+    glutPostRedisplay()
+
+glutInit()
+glutInitWindowSize(W_Width, W_Height)
+glutInitWindowPosition(0, 0)
+glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGB)
+glutCreateWindow(b"House with Rain")
+init_rain()
+glutDisplayFunc(showScreen)
+glutKeyboardFunc(keyboardListener)
+glutSpecialFunc(specialKeyListener)
+glutMainLoop()
+
