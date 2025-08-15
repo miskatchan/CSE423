@@ -1,0 +1,217 @@
+from OpenGL.GL import *
+from OpenGL.GLUT import *
+from OpenGL.GLU import *
+import random
+import os 
+
+paused = False
+game_over = False
+running = True
+quit_flag = False
+score = 0
+
+diamond_x, diamond_y = 250, 450
+diamond_speed = 2
+diamond_speed_inc = 0.5
+diamond_color = (1, 1, 0)
+
+catcher_x = 250
+catcher_width = 60
+catcher_height = 20
+
+btn_restart = (10, 450, 60, 60)
+btn_playpause = (210, 450, 60, 60)
+btn_exit = (410, 450, 60, 60)
+
+def find_zone(x1, y1, x2, y2):
+    dx = x2 - x1
+    dy = y2 - y1
+    if abs(dx) >= abs(dy):
+        if dx > 0 and dy >= 0: return 0
+        elif dx <= 0 and dy > 0: return 3
+        elif dx < 0 and dy <= 0: return 4
+        else: return 7
+    else:
+        if dx > 0 and dy > 0: return 1
+        elif dx <= 0 and dy > 0: return 2
+        elif dx < 0 and dy < 0: return 5
+        else: return 6
+
+def convert_to_zone0(x, y, zone):
+    if zone == 0: return x, y
+    elif zone == 1: return y, x
+    elif zone == 2: return y, -x
+    elif zone == 3: return -x, y
+    elif zone == 4: return -x, -y
+    elif zone == 5: return -y, -x
+    elif zone == 6: return -y, x
+    elif zone == 7: return x, -y
+
+def convert_from_zone0(x, y, zone):
+    if zone == 0: return x, y
+    elif zone == 1: return y, x
+    elif zone == 2: return -y, x
+    elif zone == 3: return -x, y
+    elif zone == 4: return -x, -y
+    elif zone == 5: return -y, -x
+    elif zone == 6: return y, -x
+    elif zone == 7: return x, -y
+
+def midpoint_line(x1, y1, x2, y2):
+    points = []
+    if x1 == x2 and y1 == y2:
+        return [(x1, y1)]
+    zone = find_zone(x1, y1, x2, y2)
+    x1_z0, y1_z0 = convert_to_zone0(x1, y1, zone)
+    x2_z0, y2_z0 = convert_to_zone0(x2, y2, zone)
+    if x1_z0 > x2_z0:
+        x1_z0, y1_z0, x2_z0, y2_z0 = x2_z0, y2_z0, x1_z0, y1_z0
+    dx = x2_z0 - x1_z0
+    dy = y2_z0 - y1_z0
+    d = 2 * dy - dx
+    inc_e = 2 * dy
+    inc_ne = 2 * (dy - dx)
+    x, y = x1_z0, y1_z0
+    for x in range(x1_z0, x2_z0 + 1):
+        orig_x, orig_y = convert_from_zone0(x, y, zone)
+        points.append((orig_x, orig_y))
+        if d > 0:
+            d += inc_ne
+            y += 1
+        else:
+            d += inc_e
+    return points
+
+def draw_points(points, s=3):
+    glPointSize(s)
+    glBegin(GL_POINTS)
+    for x, y in points: glVertex2f(x, y)
+    glEnd()
+
+def draw_arrow(x, y, s):
+    glColor3f(0, 1, 1)
+    c = x + s // 2, y + s // 2 
+    pts = []
+    pts = midpoint_line(c[0] + s//6, c[1] - s//6, c[0] - s//4, c[1]) \
+        + midpoint_line(c[0] - s//4, c[1], c[0] + s//6, c[1] + s//6) \
+        + midpoint_line(c[0] - s//4, c[1], c[0] + s//3, c[1])
+    draw_points(pts, 4)
+
+def draw_playpause(x, y, s):
+    glColor3f(1, 0.75, 0); c = x + s // 2, y + s // 2; pts = []
+    if paused:
+        pts += midpoint_line(c[0] - s//4, c[1] - s//4, c[0] + s//4, c[1]) \
+             + midpoint_line(c[0] + s//4, c[1], c[0] - s//4, c[1] + s//4) \
+             + midpoint_line(c[0] - s//4, c[1] + s//4, c[0] - s//4, c[1] - s//4)
+    else:
+        for offset in [0, 2]:
+            pts += midpoint_line(c[0] - s//4 + offset, c[1] - s//4, c[0] - s//4 + offset, c[1] + s//4)
+            pts += midpoint_line(c[0] + s//4 + offset, c[1] - s//4, c[0] + s//4 + offset, c[1] + s//4)
+    draw_points(pts, 4)
+
+def draw_cross(x, y, s):
+    glColor3f(1, 0, 0); c = x + s // 2, y + s // 2; pts = []
+    for dx, dy in [(0, 0), (1, 0), (0, 1)]:
+        pts += midpoint_line(c[0] - s//4 + dx, c[1] - s//4 + dy, c[0] + s//4 + dx, c[1] + s//4 + dy)
+        pts += midpoint_line(c[0] + s//4 + dx, c[1] - s//4 + dy, c[0] - s//4 + dx, c[1] + s//4 + dy)
+    draw_points(pts, 3)
+
+def draw_diamond(cx, cy, s):
+    glColor3f(*diamond_color); h = s // 2
+    pts = []
+    pts = midpoint_line(cx, cy + h, cx + h, cy) \
+        + midpoint_line(cx + h, cy, cx, cy - h) \
+        + midpoint_line(cx, cy - h, cx - h, cy) \
+        + midpoint_line(cx - h, cy, cx, cy + h)
+    draw_points(pts, 3)
+
+def draw_catcher():
+    color = (1, 0, 0) if game_over else (1, 1, 1)
+    glColor3f(*color)
+    w, h = catcher_width // 2, catcher_height // 2
+    pts = midpoint_line(catcher_x - w, 20, catcher_x + w, 20) \
+        + midpoint_line(catcher_x - w, 20, catcher_x - w + 10, 30) \
+        + midpoint_line(catcher_x + w, 20, catcher_x + w - 10, 30) \
+        + midpoint_line(catcher_x - w + 10, 30, catcher_x + w - 10, 30)
+    draw_points(pts, 3)
+
+def inside(px, py, x, y, w, h): 
+    return x <= px <= x + w and y <= py <= y + h
+
+def restart_game():
+    global score, paused, game_over, diamond_x, diamond_y, diamond_speed, diamond_color, catcher_x
+    score, paused, game_over, catcher_x = 0, False, False, 250
+    diamond_x, diamond_y, diamond_speed = random.randint(50, 450), 450, 2
+    diamond_color = tuple(random.random() * 0.5 + 0.5 for _ in range(3))
+
+def mouse_click(btn, state, mx, my):
+    global paused, quit_flag
+    if state == GLUT_DOWN:
+        my = 500 - my
+        if inside(mx, my, *btn_restart):
+            restart_game()
+            print("Restart!")
+        elif inside(mx, my, *btn_playpause):
+            paused = not paused
+            print("Game Paused" if paused else "Game Resumed")
+        elif inside(mx, my, *btn_exit):
+            quit_flag = True
+            print(f"Goodbye! Final Score: {score}")
+
+
+def special_keys(key, *_):
+    global catcher_x
+    if not game_over and not paused:
+        if key == GLUT_KEY_LEFT: catcher_x = max(catcher_width // 2, catcher_x - 20)
+        elif key == GLUT_KEY_RIGHT: catcher_x = min(500 - catcher_width // 2, catcher_x + 20)
+
+def check_collision(): 
+    return abs(catcher_x - diamond_x) < (catcher_width + 20) // 2 and 10 <= diamond_y <= 40
+
+def update_game():
+    global diamond_y, diamond_speed, score, diamond_x, diamond_color, game_over
+    if paused or game_over:
+        return
+    diamond_y -= diamond_speed
+    if check_collision():
+        score += 1
+        print(f"Score: {score}")
+        diamond_speed += diamond_speed_inc
+        diamond_x, diamond_y = random.randint(50, 450), 450
+        diamond_color = tuple(random.random() * 0.5 + 0.5 for _ in range(3))
+    elif diamond_y < 0:
+        game_over = True
+        print(f"Game Over! Final Score: {score}")
+
+            
+def display():
+    glClear(GL_COLOR_BUFFER_BIT)
+    draw_arrow(*btn_restart[:2], btn_restart[2])
+    draw_playpause(*btn_playpause[:2], btn_playpause[2])
+    draw_cross(*btn_exit[:2], btn_exit[2])
+    if not game_over or diamond_y > 0:
+        draw_diamond(diamond_x, int(diamond_y), 20)
+    draw_catcher()
+    glutSwapBuffers()
+
+def idle():
+    if quit_flag:
+        os._exit(0)
+    update_game()
+    glutPostRedisplay()
+
+def init():
+    glClearColor(0, 0, 0, 1)
+    glMatrixMode(GL_PROJECTION); glLoadIdentity(); gluOrtho2D(0, 500, 0, 500)
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity(); restart_game()
+
+glutInit()
+glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB)
+glutInitWindowSize(500, 500)
+glutCreateWindow(b"Catch the Diamonds!")
+init()
+glutDisplayFunc(display)
+glutIdleFunc(idle)
+glutMouseFunc(mouse_click)
+glutSpecialFunc(special_keys)
+glutMainLoop()
